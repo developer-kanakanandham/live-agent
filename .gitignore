@@ -17,3 +17,9 @@ venv/
 # OS files
 .DS_Store
 Thumbs.db
+
+
+contacts.json
+my_session.sqlite3
+my_session.sqlite3-shm
+my_session.sqlite3-wal

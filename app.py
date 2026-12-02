@@ -1,33 +1,53 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
+from fastapi.responses import RedirectResponse
+from websockets.exceptions import ConnectionClosed
 import asyncio
 import os
 from dotenv import load_dotenv
+from typing import Any
+import threading
+from contextlib import asynccontextmanager
+from google.genai import types
+import whatsapp_tool
+from whatsapp_tool import wa_client, send_whatsapp, get_last_message, incoming_queue, get_unread_messages, \
+    resolve_contact, react_to_last_message, get_latest_event_from, set_typing_status, delete_last_sent_message
 
-import types
 from gemini_live import MODEL, LIVE_CONFIG, client
 
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
 
 
-app = FastAPI()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    whatsapp_tool.main_loop = asyncio.get_running_loop()
+    thread = threading.Thread(target=wa_client.connect, daemon=True)
+    thread.start()
+    yield
+
+app = FastAPI(lifespan=lifespan)
 
 app.mount("/frontend", StaticFiles(directory="frontend", html=True), name="frontend")
 
 @app.get("/")
 def home():
-    return {"message": "Live Agent is running."}
+    return RedirectResponse(url="/frontend/")
 
-@app.get("/async-test")
-async def async_test():
-    await asyncio.sleep(2)
-    return {"message": "Asynchronous operation completed."}
+
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
-    chunk_count = 0
+    gemini_idle = asyncio.Event()
+    gemini_idle.set()
+    pending_msg: dict[str, Any] | None = None
+
+    # Clear any old messages that arrived before you clicked Start
+    while not incoming_queue.empty():
+        incoming_queue.get_nowait()
+
     try:
         async with client.aio.live.connect(
                 model=MODEL,
@@ -35,40 +55,217 @@ async def websocket_endpoint(websocket: WebSocket):
         ) as session:
             print("Gemini Live session successfully.")
 
+            # fc ids stores here for checking. If the function returned the same fc id twice, then the function_call will not run.
+            processed_call_ids = set()
+            last_sent: dict[str, Any] = {"key": None, "time": 0.0}
+
             async def receive_gemini_audio():
                 print("Gemini audio receiver started!")
-                while True:
-                    async for response in session.receive():
-                        content = response.server_content
-                        if content and content.interrupted:
-                            await websocket.send_text("INTERRUPTED")
-                        if content and content.model_turn:
-                            for part in content.model_turn.parts:
-                                if part.inline_data:
-                                    audio_data = part.inline_data.data
-                                    print("Gemini audio bytes:", len(audio_data))
-                                    await websocket.send_bytes(audio_data)
+                nonlocal pending_msg
+                try:
+                    while True:
+                        async for response in session.receive():
+                            content = response.server_content
+                            if content and content.interrupted:
+                                await websocket.send_text("INTERRUPTED")
+                            if content and content.model_turn:
+                                for part in content.model_turn.parts:
+                                    if part.inline_data:
+                                        audio_data = part.inline_data.data
+                                        await websocket.send_bytes(audio_data)
+                            if content and content.model_turn:
+                                gemini_idle.clear()
+                            if content and (content.turn_complete or content.interrupted):
+                                gemini_idle.set()
+
+                            if response.tool_call:
+                                print("TOOL CALL RECEIVED:", response.tool_call)
+                                function_responses = []
+                                for fc in response.tool_call.function_calls:
+                                    print("Function calling is happened")
+
+                                    # Layer 1 for handling repeated function calls
+                                    if fc.id in processed_call_ids:
+                                        continue
+                                    processed_call_ids.add(fc.id)
+
+                                    result = ""
+
+                                    if fc.name == "prepare_sending_message":
+                                        recipient = fc.args.get("recipient", "")
+                                        message = fc.args.get("message", "").strip()
+                                        if message:
+                                            message = message[0].upper() + message[1:]
+                                        quoted_reply = bool(fc.args.get("quoted_reply", False))
+
+                                        sender_name, sender_phone = resolve_contact(recipient)
+
+                                        if not sender_name or not sender_phone:
+                                            pending_msg = None
+                                            result = f"Contact '{recipient}' was not found in contacts. Ask the user to clarify the recipient name."
+
+                                        else:
+                                            target_event = get_latest_event_from(sender_name) if quoted_reply else None
+                                            pending_msg = {
+                                                "name": sender_name,
+                                                "phone": sender_phone,
+                                                "message": message,
+                                                "quoted_event": target_event
+                                            }
+                                            await set_typing_status(sender_phone, is_typing=True)
+                                            reply_type = "quoted_reply" if target_event is not None else "message"
+                                            print(f"Prepared {reply_type} to {sender_name}, Message: {message}")
+                                            result = {
+                                                "status": "awaiting_confirmation",
+                                                "recipient": sender_name,
+                                                "message": message,
+                                                "type": reply_type,
+                                                "instruction": (
+                                                    f"IMPORTANT: Do NOT say '{recipient}'. You MUST state the exact resolved contact name "
+                                                    f"'{sender_name}' and the message '{message}', and ask the user to confirm before sending."
+                                                )
+                                            }
+
+                                    elif fc.name == "confirm_sending_message":
+
+                                        print("DEBUG confirm_sending_message args:", fc.args)
+                                        raw_confirm = fc.args.get("confirmed", False)
+                                        is_confirmed = raw_confirm is True or str(raw_confirm).lower() in ("true", "yes", "1", "approve")
+
+                                        if not is_confirmed:
+                                            if pending_msg and pending_msg.get("name"):
+                                                await set_typing_status(str(pending_msg.get("phone")), is_typing=False)
+                                            pending_msg = None
+                                            result = "Message sending cancelled by the user."
+
+                                        elif not pending_msg:
+                                            result = "No pending message found. Ask the user who they want to message and what to say."
+
+                                        else:
+
+                                            msg_recipient = str(pending_msg["name"])
+                                            msg_phone = str(pending_msg["phone"])
+                                            msg_content = str(pending_msg["message"])
+                                            quoted_event = pending_msg.get("quoted_event")
+
+                                            call_key = (msg_phone, msg_content.strip())
+                                            now = asyncio.get_running_loop().time()
+
+                                            # Layer 2 for handling repeated function calls
+                                            if call_key == last_sent["key"] and (now - last_sent["time"]) < 5.0:
+                                                print("Duplicate tool call suppressed:", call_key)
+                                                result  = "Message was already sent. Confirm to the user once."
+                                            else:
+                                                last_sent["key"] = call_key
+                                                last_sent["time"] = now
+                                                try:
+                                                    pending_msg = None
+                                                    result = await asyncio.wait_for(
+                                                        send_whatsapp(
+                                                            name=msg_recipient,
+                                                            phone=msg_phone,
+                                                            message=msg_content,
+                                                            quoted_event=quoted_event
+                                                        ),
+                                                        timeout=10.0
+                                                    )
+                                                except asyncio.TimeoutError:
+                                                    result = "WhatsApp timed out while sending the message."
+                                                finally:
+                                                    await set_typing_status(phone=msg_phone, is_typing=False)
+
+                                    elif fc.name == "get_last_message":
+                                        result = get_last_message()
+
+                                    elif fc.name == "get_unread_messages":
+                                        result = get_unread_messages()
+
+                                    elif fc.name == "react_to_last_message":
+                                        emoji = fc.args.get("emoji", "👍")
+                                        result = await react_to_last_message(emoji=emoji)
+
+                                    elif fc.name == "delete_last_sent_message":
+                                        result = await delete_last_sent_message()
+
+                                    if result:
+                                        function_responses.append(
+                                            types.FunctionResponse(
+                                                id=fc.id,
+                                                name=fc.name,
+                                                response={"result": result}
+                                            )
+                                        )
+                                if function_responses:
+                                    await session.send_tool_response(
+                                        function_responses=function_responses
+                                    )
+                                    print("Tool response sent back to Gemini!")
+                except asyncio.CancelledError:
+                    pass
+                except Exception as e:
+                    print("ERROR in receive_gemini_audio: ", e)
+                    try:
+                        await websocket.send_text(f"ERROR:{e}")
+                        await websocket.close(code=1011)
+                    except Exception:
+                        pass
+
+
+            async def listening_incoming_whatsapp():
+                try:
+                    while True:
+                        msg = await incoming_queue.get()
+                        await gemini_idle.wait()
+                        msg["announced"] = True
+                        gemini_idle.clear()
+                        prompt = (
+                            f"[Incoming WhatsApp message from {msg['sender']}]:"
+                            f"{msg['text']}. Announce this briefly to the user"
+                        )
+                        # Even though you didn't speak into the microphone, this injects a text message directly into your active Gemini Live conversation.
+                        # Setting turn_complete=True tells Gemini: "The input is finished—respond out loud right now!"
+                        await session.send_client_content(
+                            turns=types.Content(
+                                role="user",
+                                parts=[types.Part(text=prompt)]
+                            ),
+                            turn_complete=True
+                        )
+                        print(f"Message received from {msg['sender']}: {msg['text']}")
+                except asyncio.CancelledError:
+                    pass
+                except Exception as e:
+                    print("Error in listening_incoming_whatsapp: ", e)
+
 
             receiver_task = asyncio.create_task(receive_gemini_audio())
+            wa_listen_task = asyncio.create_task(listening_incoming_whatsapp())
             try:
 
                 while True:
                     data = await websocket.receive_bytes()
-                    chunk_count += 1
-                    if chunk_count % 100 == 0:
-                        print("Received chunks:", chunk_count)
 
                     # Forward microphone audio to Gemini
                     await session.send_realtime_input(
-                        audio={
-                            "data": data,
-                            "mime_type": "audio/pcm;rate=16000"
-                        }
+                        audio=types.Blob(
+                            data=data,
+                            mime_type="audio/pcm;rate=16000"
+                        )
                     )
+            except (WebSocketDisconnect, ConnectionClosed):
+                print("Audio stream closed.")
             # It executes when the exception raises.
             # Finally block usually executes when the try block and except block fully ran or exited
             finally:
                 receiver_task.cancel()
+                wa_listen_task.cancel()
 
     except WebSocketDisconnect:
         print("Client disconnected.")
+    except Exception as e:
+        print("Gemini live session error: ", e)
+        try:
+            await websocket.send_text(f"ERROR: {e}")
+            await websocket.close(code=1011)
+        except Exception:
+            pass

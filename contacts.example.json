@@ -1,0 +1,19 @@
+{
+  "contacts": [
+    {
+      "name": "Mom",
+      "phone": "91XXXXXXXXXX",
+      "lid": ""
+    },
+    {
+      "name": "Dad",
+      "phone": "91XXXXXXXXXX",
+      "lid": ""
+    },
+    {
+      "name": "Brother",
+      "phone": "91XXXXXXXXXX",
+      "lid": ""
+    }
+  ]
+}

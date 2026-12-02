@@ -1,32 +1,30 @@
-# Live Voice AI Agent
+# Live Voice AI Agent (WhatsApp Assistant)
 
-A real-time AI voice agent built using Python, FastAPI, JavaScript, and Google's Gemini Live API. The application enables users to interact with an AI model through their microphone and receive audio responses in real time.
+A real-time, voice-controlled WhatsApp AI assistant built using Python, FastAPI, Neonize, JavaScript, and Google's Gemini Live API. The application enables users to speak naturally through their microphone to send, read, reply to, react to, and delete WhatsApp messages hands-free while receiving real-time spoken responses and live incoming message alerts.
 
 ## Features
 
-- **Real-time Voice Interaction:** Communicate with the AI using your microphone.
-- **Live AI Responses:** Receive spoken responses from Gemini in real time.
-- **Audio Streaming:** Stream microphone audio from the browser to the backend.
-- **Audio Processing:** Process audio using the Web Audio API and AudioWorklet.
-- **WebSocket Communication:** Establish real-time, bidirectional communication between frontend and backend.
-- **Voice Activity Handling:** Handle interruptions during conversations.
-- **Browser-based Interface:** Interact with the voice agent through a simple web interface.
+- **Real-time Voice Interaction & Audio Streaming:** Bidirectional microphone audio capture and playback via WebSockets, Web Audio API, and AudioWorklet with barge-in interruption handling.
+- **Two-Step Safe Messaging:** Resolves spoken contact names using fuzzy matching (`RapidFuzz`), reads back the exact resolved contact and message, and requires explicit voice confirmation before sending.
+- **Live Incoming Message Alerts & Unread Summaries:** Announces newly arrived WhatsApp messages out loud when idle and reads queued unread messages on request.
+- **Quoted Replies & Emoji Reactions:** Supports threaded quote-replies to specific messages and instant voice-triggered emoji reactions to the latest received message.
+- **Live Typing Status & Message Revocation:** Displays `"typing..."` in the recipient's WhatsApp chat while preparing a message and allows unsending (`Delete for Everyone`) the most recently sent message by voice.
+- **Automatic Error & Disconnect Recovery:** Safely shuts down microphone capture and resets the UI if the WebSocket connection closes or encounters an error.
 
 ## Technologies Used
 
-- Python
-- FastAPI
-- Google Gemini Live API
-- JavaScript
-- HTML
-- CSS
-- WebSockets
-- Web Audio API
+- Python 3
+- FastAPI & Uvicorn
+- Google Gemini Live API (`google-genai`)
+- Neonize (WhatsApp Web client)
+- RapidFuzz (fuzzy contact matching)
+- JavaScript, HTML5 & CSS3
+- WebSockets & Web Audio API (`AudioWorklet`)
 
 ## Project Structure
 
 ```text
-Live-Voice-Agent/
+LiveAgent/
 │
 ├── frontend/
 │   ├── audio_processor.js
@@ -36,8 +34,10 @@ Live-Voice-Agent/
 │
 ├── app.py
 ├── gemini_live.py
+├── whatsapp_tool.py
+├── contacts.example.json
 ├── requirements.txt
-└── .env
+└── .gitignore
 ```
 
 ## Installation and Setup
@@ -45,11 +45,11 @@ Live-Voice-Agent/
 ### 1. Clone the Repository
 
 ```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd Live-Voice-Agent
+git clone [https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git](https://github.com/YOUR_USERNAME/YOUR_REPO_NAME.git)
+cd LiveAgent
 ```
 
-### 2. Create a Virtual Environment
+### 2. Create and Activate a Virtual Environment
 
 ```bash
 python -m venv .venv
@@ -67,11 +67,18 @@ Activate the environment on Windows:
 pip install -r requirements.txt
 ```
 
-### 4. Configure Environment Variables
+### 4. Configure Environment Variables & Contacts
 
-Create a `.env` file in the project root and configure your Gemini API key using the environment variable expected by the application.
+1. Create a `.env` file in the project root and add your Gemini API key:
+   ```env
+   GEMINI_API_KEY=your_gemini_api_key_here
+   ```
+2. Copy `contacts.example.json` to `contacts.json` (your contacts will also sync automatically into `contacts.json` once WhatsApp connects):
+   ```bash
+   copy contacts.example.json contacts.json
+   ```
 
-Keep your `.env` file private and never upload API keys to GitHub.
+*(Keep `.env`, `contacts.json`, and `my_session.sqlite3` private—they are excluded via `.gitignore`.)*
 
 ### 5. Run the Application
 
@@ -81,10 +88,12 @@ Start the FastAPI server:
 uvicorn app:app --reload
 ```
 
+On the first run, scan the QR code printed in the terminal using **WhatsApp > Linked Devices** on your phone to generate `my_session.sqlite3`.
+
 ### 6. Access the Application
 
-Open the local application address configured by the project in your browser.
+Open `http://127.0.0.1:8000` in your browser and click **Start** to begin talking to your assistant.
 
 ## Author
 
-Developed as a learning project to explore real-time AI voice interaction, audio streaming, WebSockets, and Gemini Live API integration.
+Developed as a learning project to explore real-time AI voice interaction, audio streaming, WebSockets, Gemini Live API function calling, and WhatsApp automation.
