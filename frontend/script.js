@@ -67,11 +67,20 @@ async function startAgent() {
     socket = new WebSocket("ws://127.0.0.1:8000/ws")
     socket.binaryType = "arraybuffer";
     await new Promise(function (resolve, reject) {
-        socket.onopen = resolve;
-        socket.onerror = function () {
-            reject(new Error("Websocket connection failed."))
+        const timeout = setTimeout(() => {
+            socket.close();
+            reject(new Error("Server connection timed out. Make sure app.py is running."));
+        }, 5000);
+
+        socket.onopen = function () {
+            clearTimeout(timeout);
+            resolve();
         };
-    })
+        socket.onerror = function () {
+            clearTimeout(timeout);
+            reject(new Error("WebSocket connection failed."));
+        };
+    });
     console.log("Websocket Connected.")
 
     socket.onmessage = async function (event) {
@@ -208,23 +217,30 @@ async function stopAgent() {
 
 
 startButton.addEventListener("click", async function () {
-    if (isRunning === false) {
-        try {
-            await startAgent()
 
-            isRunning = true
-            startButton.classList.add("active")
-            startButton.title = "Stop"
+    // Prevents double clicks while connecting
+    startButton.disabled = true;
+    try {
+        if (isRunning === false) {
+            try {
+                await startAgent();
 
-            muteButton.disabled = false
+                isRunning = true;
+                startButton.classList.add("active");
+                startButton.title = "Stop";
+
+                muteButton.disabled = false;
+            }
+            catch (error) {
+                console.error("Failed to start agent:", error);
+                await stopAgent();
+                alert("Could not start microphone: " + error.message);
+            }
+        } else {
+            await stopAgent();
         }
-        catch (error) {
-            console.error("Failed to start agent:", error)
-            await stopAgent()
-            alert("Could not start microphone:" + error.message)
-        }
-    } else {
-        await stopAgent()
+    } finally {
+        startButton.disabled = false;
     }
 })
 

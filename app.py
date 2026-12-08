@@ -12,6 +12,7 @@ from google.genai import types
 import whatsapp_tool
 from whatsapp_tool import wa_client, send_whatsapp, get_last_message, incoming_queue, get_unread_messages, \
     resolve_contact, react_to_last_message, get_latest_event_from, set_typing_status, delete_last_sent_message
+from image_tool import generate_and_save_image
 
 from gemini_live import MODEL, LIVE_CONFIG, client
 
@@ -30,6 +31,7 @@ async def lifespan(app: FastAPI):
         await asyncio.wait_for(asyncio.to_thread(wa_client.disconnect), timeout=0.5)
     except Exception as e:
         print("Error disconnecting WhatsApp client:", e)
+    os._exit(0)
 
 app = FastAPI(lifespan=lifespan)
 
@@ -51,6 +53,8 @@ async def websocket_endpoint(websocket: WebSocket):
     # Clear any old messages that arrived before you clicked Start
     while not incoming_queue.empty():
         incoming_queue.get_nowait()
+
+    whatsapp_tool.is_listening = True
 
     try:
         async with client.aio.live.connect(
@@ -191,6 +195,11 @@ async def websocket_endpoint(websocket: WebSocket):
                                     elif fc.name == "delete_last_sent_message":
                                         result = await delete_last_sent_message()
 
+                                    elif fc.name == "generate_and_save_image":
+                                        prompt = fc.args.get("prompt", "")
+                                        aspect_ratio = fc.args.get("aspect_ratio", "1:1")
+                                        result = await generate_and_save_image(prompt, aspect_ratio)
+
                                     if result:
                                         function_responses.append(
                                             types.FunctionResponse(
@@ -261,6 +270,7 @@ async def websocket_endpoint(websocket: WebSocket):
             # It executes when the exception raises.
             # Finally block usually executes when the try block and except block fully ran or exited
             finally:
+                whatsapp_tool.is_listening = False
                 receiver_task.cancel()
                 wa_listen_task.cancel()
 
@@ -281,7 +291,7 @@ if __name__ == "__main__":
         "app:app",
         host="127.0.0.1",
         port=8000,
-        reload=True,
+        reload=False,
         reload_includes=["*.py", "*.html", "*.js", "*.css"],
         reload_excludes=["*.sqlite3*", "*.json", ".venv/*"],
         timeout_graceful_shutdown=1,

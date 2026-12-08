@@ -39,7 +39,10 @@ unread_messages: list[dict[str, str]] = []
 
 # Bridge between Neonize's thread and FastAPI's async loop
 main_loop: asyncio.AbstractEventLoop | None = None
+
 incoming_queue: asyncio.Queue[dict[str, str]] = asyncio.Queue()
+SERVER_START_TIME: float = time.time()
+is_listening: bool = False
 CONTACTS_FILE = Path(__file__).parent / "contacts.json"
 
 @wa_client.event(ConnectedEv)
@@ -143,11 +146,6 @@ def resolve_contact(spoken_name: str, threshold: int = 80) -> tuple[str | None, 
 
 
 
-
-
-
-
-
 @wa_client.event(MessageEv)
 def on_message(client: NewClient, event: MessageEv):
 
@@ -192,6 +190,13 @@ def on_message(client: NewClient, event: MessageEv):
     print(f"New WhatsApp Message from {name}: {text}")
 
     unread_messages.append(msg_data)
+
+    msg_time = event.Info.Timestamp / 1000 if event.Info.Timestamp > 1e11 else event.Info.Timestamp
+    if is_listening and msg_time >= SERVER_START_TIME:
+        if main_loop and main_loop.is_running():
+            main_loop.call_soon_threadsafe(
+                incoming_queue.put_nowait, msg_data
+            )
 
     if main_loop and main_loop.is_running():
         main_loop.call_soon_threadsafe(

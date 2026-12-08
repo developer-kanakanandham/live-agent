@@ -1,14 +1,13 @@
 import os
-import wave
+from dotenv import load_dotenv
 from google import genai
 from google.genai import types
-from dotenv import load_dotenv
 
 load_dotenv()
 
 api_key = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=api_key,http_options=types.HttpOptions(
-        api_version="v1alpha"))
+        api_version="v1beta"))
 
 MODEL="gemini-4-live"
 
@@ -36,7 +35,9 @@ LIVE_CONFIG = {
                     "When the user asks about unread or missed WhatsApp messages, call `get_unread_messages`. "
                     "If you receive a system notification about a newly arrived WhatsApp message, announce who sent it and what it says concisely."
                     "When the user asks to react to the last message with an emoji (e.g., 'react with a thumbs up', 'send a heart reaction'), call `react_to_last_message` directly with the matching Unicode emoji without asking for confirmation."
-                    "When the user says 'reply to that message', 'reply to this', 'quote reply', 'quoted reply', or 'reply directly' after receiving or checking a message, set `quoted_reply=True` in `prepare_sending_message`. When they just say 'send a message to [person]', leave `quote_reply=False`. "
+                    "When the user says 'reply to that message', 'reply to this', 'quote reply', 'quoted reply', or 'reply directly' after receiving or checking a message, set `quoted_reply=True` in `prepare_sending_message`. When they just say 'send a message to [person]', leave `quoted_reply=False`. "
+                    "When the user asks to delete, unsend, or undo the last sent message, call `delete_last_sent_message` and confirm once deleted. "
+                    "When the user asks to generate, create, or draw an image or picture, call `generate_and_save_image` with a clear visual prompt and confirm once it is saved. "
                 )
             }
         ]
@@ -116,6 +117,24 @@ LIVE_CONFIG = {
                     "parameters": {
                         "type": "OBJECT",
                         "properties": {}
+                    }
+                },
+                {
+                    "name": "generate_and_save_image",
+                    "description": "Generate an image from a text description using Nano Banana 2.1 and save it to the generated_images folder.",
+                    "parameters": {
+                        "type": "OBJECT",
+                        "properties": {
+                            "prompt": {
+                                "type": "STRING",
+                                "description": "Detailed visual description of the image to generate."
+                            },
+                            "aspect_ratio": {
+                                "type": "STRING",
+                                "description": "Aspect ratio such as '1:1', '16:9', '9:16', '4:3', or '3:4'. Defaults to '1:1'."
+                            }
+                        },
+                        "required": ["prompt"]
                     }
                 }
             ]
