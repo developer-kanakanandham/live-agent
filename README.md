@@ -82,10 +82,10 @@ pip install -r requirements.txt
 
 ### 5. Run the Application
 
-Start the FastAPI server:
+Start the server:
 
 ```bash
-uvicorn app:app --reload
+python app.py
 ```
 
 On the first run, scan the QR code printed in the terminal using **WhatsApp > Linked Devices** on your phone to generate `my_session.sqlite3`.
@@ -96,4 +96,6 @@ Open `http://127.0.0.1:8000` in your browser and click **Start** to begin talkin
 
 ## Author
 
-Developed as a learning project to explore real-time AI voice interaction, audio streaming, WebSockets, Gemini Live API function calling, and WhatsApp automation.
+**Kanakanandham**  
+
+Developed to explore real-time AI voice interaction, low-latency audio streaming, WebSockets, Gemini Live API function calling, and WhatsApp automation.

@@ -248,10 +248,17 @@ muteButton.addEventListener("click", function () {
 })
 
 window.addEventListener("beforeunload", () => {
+    isRunning = false;
+    if (audioProcessor) {
+        audioProcessor.disconnect();
+    }
     if (micStream) {
-        micStream.getTracks().forEach(track => track.stop())
+        micStream.getTracks().forEach(track => track.stop());
+    }
+    if (audioContext && audioContext.state !== "closed") {
+        audioContext.close();
     }
     if (socket && socket.readyState === WebSocket.OPEN) {
-        socket.close()
+        socket.close(1000, "Page reload");
     }
-})
+});

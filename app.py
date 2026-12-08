@@ -26,6 +26,10 @@ async def lifespan(app: FastAPI):
     thread = threading.Thread(target=wa_client.connect, daemon=True)
     thread.start()
     yield
+    try:
+        await asyncio.wait_for(asyncio.to_thread(wa_client.disconnect), timeout=0.5)
+    except Exception as e:
+        print("Error disconnecting WhatsApp client:", e)
 
 app = FastAPI(lifespan=lifespan)
 
@@ -269,3 +273,16 @@ async def websocket_endpoint(websocket: WebSocket):
             await websocket.close(code=1011)
         except Exception:
             pass
+
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(
+        "app:app",
+        host="127.0.0.1",
+        port=8000,
+        reload=True,
+        reload_includes=["*.py", "*.html", "*.js", "*.css"],
+        reload_excludes=["*.sqlite3*", "*.json", ".venv/*"],
+        timeout_graceful_shutdown=1,
+    )
