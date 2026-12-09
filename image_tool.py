@@ -62,4 +62,4 @@ async def generate_and_save_image(prompt: str, aspect_ratio: str = "1:1") -> str
         print("Error in generate_and_save_image: ", e)
         if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
             return "Image generation failed because the API key is on the free tier, which does not include image generation quota."
-        return f"Failed to generate image: {e}"
+        return f"Failed to generate image due to an API error."

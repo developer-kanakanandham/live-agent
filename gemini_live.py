@@ -38,6 +38,7 @@ LIVE_CONFIG = {
                     "When the user says 'reply to that message', 'reply to this', 'quote reply', 'quoted reply', or 'reply directly' after receiving or checking a message, set `quoted_reply=True` in `prepare_sending_message`. When they just say 'send a message to [person]', leave `quoted_reply=False`. "
                     "When the user asks to delete, unsend, or undo the last sent message, call `delete_last_sent_message` and confirm once deleted. "
                     "When the user asks to generate, create, or draw an image or picture, call `generate_and_save_image` with a clear visual prompt and confirm once it is saved. "
+                    "When the user shares their camera and asks what you see, identify the objects clearly and concisely. "
                 )
             }
         ]

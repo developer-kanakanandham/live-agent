@@ -1,3 +1,5 @@
+import base64
+import json
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
@@ -87,6 +89,7 @@ async def websocket_endpoint(websocket: WebSocket):
                                 gemini_idle.set()
 
                             if response.tool_call:
+                                gemini_idle.clear()
                                 print("TOOL CALL RECEIVED:", response.tool_call)
                                 function_responses = []
                                 for fc in response.tool_call.function_calls:
@@ -253,18 +256,32 @@ async def websocket_endpoint(websocket: WebSocket):
 
             receiver_task = asyncio.create_task(receive_gemini_audio())
             wa_listen_task = asyncio.create_task(listening_incoming_whatsapp())
+
             try:
-
                 while True:
-                    data = await websocket.receive_bytes()
+                    message = await websocket.receive()
 
-                    # Forward microphone audio to Gemini
-                    await session.send_realtime_input(
-                        audio=types.Blob(
-                            data=data,
-                            mime_type="audio/pcm;rate=16000"
+                    if message.get("type") == "websocket.disconnect":
+                        print("Audio/Video stream closed")
+                        break
+
+                    if "bytes" in message and message["bytes"] is not None:
+                        await session.send_realtime_input(
+                            audio=types.Blob(
+                                data=message["bytes"],
+                                mime_type="audio/pcm;rate=16000"
+                            )
                         )
-                    )
+                    elif "text" in message and message["text"] is not None:
+                        payload =json.loads(message["text"])
+                        if payload.get("type") == "video" and payload.get("data"):
+                            jpeg_bytes = base64.b64decode(payload["data"])
+                            await session.send_realtime_input(
+                                video=types.Blob(
+                                    data=jpeg_bytes,
+                                    mime_type="image/jpeg"
+                                )
+                            )
             except (WebSocketDisconnect, ConnectionClosed):
                 print("Audio stream closed.")
             # It executes when the exception raises.

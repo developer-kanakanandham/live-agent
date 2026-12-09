@@ -14,10 +14,15 @@ let activeSource = []
 
 const startButton = document.getElementById("startButton")
 const muteButton = document.getElementById("muteButton")
+const cameraButton = document.getElementById("cameraButton")
+const cameraPreview = document.getElementById("cameraPreview")
+const frameCanvas = document.getElementById("frameCanvas")
 
 let isRunning = false;
 let isMuted = false;
-
+let cameraStream = null
+let videoInterval = null
+let isCameraOn = false
 
 function playPCM(arrayBuffer, sampleRate) {
 
@@ -64,6 +69,7 @@ function playPCM(arrayBuffer, sampleRate) {
 
 
 async function startAgent() {
+
     socket = new WebSocket("ws://127.0.0.1:8000/ws")
     socket.binaryType = "arraybuffer";
     await new Promise(function (resolve, reject) {
@@ -181,6 +187,18 @@ async function startAgent() {
     microphoneSource.connect(audioProcessor);
     audioProcessor.connect(silentGain);
     silentGain.connect(audioContext.destination)
+
+    if (!socket || socket.readyState !== WebSocket.OPEN) {
+        await stopAgent();
+        return;
+    }
+
+    isRunning = true;
+    startButton.classList.add("active");
+    startButton.title = "Stop";
+    muteButton.disabled = false;
+    cameraButton.disabled = false;
+
     console.log("Microphone audio processing started")
 }
 
@@ -211,9 +229,80 @@ async function stopAgent() {
     muteButton.disabled = true
     muteButton.classList.remove("active")
     muteButton.title = "Mute"
+    await stopCamera()
+    cameraButton.disabled = true
 
     console.log("microphone Stopped.");
 }
+
+
+async function startCamera() {
+    cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: {
+            width: {ideal: 768},
+            height: {ideal: 768},
+            facingMode: "environment"
+        }
+    });
+    cameraPreview.srcObject = cameraStream;
+    cameraPreview.style.display = "block";
+    isCameraOn = true;
+    cameraButton.classList.add("active")
+
+    const ctx = frameCanvas.getContext("2d")
+
+    videoInterval = setInterval(() => {
+        if (!isRunning || !socket || socket.readyState !== WebSocket.OPEN) return;
+        if (cameraPreview.videoWidth === 0) return;
+
+        const maxDim = 768;
+        // To resize the image while maintaining its original aspect ratio.
+        // We don't want to send unnecessarily large images to the AI.
+        // scale as a multiplier that determines how much of the original image dimensions we want to keep.
+        // 1 - 100% of original dimensions, 0.5 - 50% of original dimensions, 0.25 - 25% of original dimensions
+        // Here the scale is 0.4 according to the calculation.
+        const scale = Math.min(1, maxDim / Math.max(cameraPreview.videoWidth, cameraPreview.videoHeight))
+        frameCanvas.width = Math.round(cameraPreview.videoWidth * scale);
+        frameCanvas.height = Math.round(cameraPreview.videoHeight * scale);
+
+        ctx.drawImage(cameraPreview, 0, 0, frameCanvas.width, frameCanvas.height)
+
+        const base64Jpeg = frameCanvas.toDataURL("image/jpeg", 0.7).split(",")[1]
+        socket.send(JSON.stringify({type: "video", data: base64Jpeg}));
+    }, 1000);
+
+}
+
+
+async function stopCamera() {
+    isCameraOn = false
+    if (videoInterval) {
+        clearInterval(videoInterval)
+        videoInterval = null
+    }
+    if (cameraStream) {
+        cameraStream.getTracks().forEach(track => track.stop())
+        cameraStream = null
+    }
+    cameraPreview.srcObject = null
+    cameraPreview.style.display = "none";
+    cameraButton.classList.remove("active")
+}
+
+cameraButton.addEventListener("click", async () => {
+    if (!isRunning) return;
+    if (!isCameraOn) {
+        try {
+            await startCamera()
+        }
+        catch (error) {
+            alert("Could not access camera: " + error.message)
+        }
+    }
+    else {
+        await stopCamera()
+    }
+})
 
 
 startButton.addEventListener("click", async function () {
@@ -224,12 +313,6 @@ startButton.addEventListener("click", async function () {
         if (isRunning === false) {
             try {
                 await startAgent();
-
-                isRunning = true;
-                startButton.classList.add("active");
-                startButton.title = "Stop";
-
-                muteButton.disabled = false;
             }
             catch (error) {
                 console.error("Failed to start agent:", error);
