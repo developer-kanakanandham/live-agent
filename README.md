@@ -1,16 +1,17 @@
-# Live Voice AI Agent (WhatsApp Assistant)
+# LiveAgent — Real-Time Multimodal AI Assistant
 
-A real-time, voice-controlled WhatsApp AI assistant built using Python, FastAPI, Neonize, JavaScript, and Google's Gemini Live API. The application enables users to speak naturally through their microphone to send, read, reply to, react to, and delete WhatsApp messages—as well as generate images—hands-free while receiving real-time spoken responses and live incoming message alerts.
+A real-time, voice- and vision-enabled AI assistant built with Python, FastAPI, JavaScript, and Google's Gemini Live API. LiveAgent combines low-latency bidirectional voice conversation, live camera object understanding, voice-triggered image generation, and hands-free WhatsApp messaging in a single browser interface.
 
 ## Features
 
-- **Real-time Voice Interaction & Audio Streaming:** Bidirectional microphone audio capture and playback via WebSockets, Web Audio API, and AudioWorklet with barge-in interruption handling.
-- **Two-Step Safe Messaging:** Resolves spoken contact names using fuzzy matching (`RapidFuzz`), reads back the exact resolved contact and message, and requires explicit voice confirmation before sending.
-- **Live Incoming Message Alerts & Unread Summaries:** Announces newly arrived WhatsApp messages out loud while the mic is active and reads queued unread messages on request.
-- **Quoted Replies & Emoji Reactions:** Supports threaded quote-replies to specific messages and instant voice-triggered emoji reactions to the latest received message.
-- **Live Typing Status & Message Revocation:** Displays `"typing..."` in the recipient's WhatsApp chat while preparing a message and allows unsending (`Delete for Everyone`) the most recently sent message by voice.
+- **Real-Time Voice Interaction & Audio Streaming:** Bidirectional microphone capture and spoken audio playback over WebSockets using the Web Audio API (`AudioWorklet`) with barge-in interruption support.
+- **Live Camera Vision Understanding:** Streams webcam frames at 1 FPS alongside live audio so the assistant can see and identify objects, text, or scenes shown to the camera in real time.
 - **Voice-Triggered Image Generation:** Generates images from spoken prompts using Google's Nano Banana 2.1 model (`gemini-nano-banana-2.1`) and saves them automatically into `generated_images/`.
-- **Automatic Error & Disconnect Recovery:** Safely shuts down microphone capture and resets the UI if the WebSocket connection closes or encounters an error.
+- **Hands-Free WhatsApp Integration:**
+  - **Two-Step Safe Messaging:** Resolves spoken contact names using fuzzy matching (`RapidFuzz`), reads back the resolved recipient and message, and requires explicit voice confirmation before sending.
+  - **Live Incoming Alerts & Unread Summaries:** Announces newly arrived WhatsApp messages while the microphone is active and reads queued unread messages on request.
+  - **Quoted Replies, Reactions & Revocation:** Supports threaded quote-replies, instant emoji reactions, live `"typing..."` indicators, and unsending (`Delete for Everyone`) the most recently sent message by voice.
+- **Automatic Error & Disconnect Recovery:** Safely shuts down microphone and camera streams and resets the UI if the WebSocket connection closes or encounters an error.
 
 ## Technologies Used
 
@@ -20,7 +21,7 @@ A real-time, voice-controlled WhatsApp AI assistant built using Python, FastAPI,
 - Neonize (WhatsApp Web client)
 - RapidFuzz (fuzzy contact matching)
 - JavaScript, HTML5 & CSS3
-- WebSockets & Web Audio API (`AudioWorklet`)
+- WebSockets, Canvas API & Web Audio API (`AudioWorklet`)
 
 ## Project Structure
 
@@ -36,8 +37,8 @@ LiveAgent/
 │
 ├── app.py
 ├── gemini_live.py
-├── whatsapp_tool.py
 ├── image_tool.py
+├── whatsapp_tool.py
 ├── contacts.example.json
 ├── requirements.txt
 └── .gitignore
@@ -95,10 +96,10 @@ On the first run, scan the QR code printed in the terminal using **WhatsApp > Li
 
 ### 6. Access the Application
 
-Open `http://127.0.0.1:8000` in your browser and click **Start** to begin talking to your assistant.
+Open `http://127.0.0.1:8000` in your browser, click **Start** to begin a live voice session, and click **Camera** whenever you want to share your webcam feed.
 
 ## Author
 
 **Kanakanandham**  
 
-Developed to explore real-time AI voice interaction, low-latency audio streaming, WebSockets, Gemini Live API function calling, and WhatsApp automation.
+Developed to explore real-time multimodal AI systems, low-latency audio/video streaming, WebSockets, Gemini Live API tool calling, and third-party messaging integrations.
