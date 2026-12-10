@@ -21,6 +21,9 @@ LIVE_CONFIG = {
             }
         },
     "output_audio_transcription": {},
+    "context_window_compression": {
+        "sliding_window": {}
+    },
     "system_instruction": {
         "parts": [
             {

@@ -195,9 +195,11 @@ async function startAgent() {
 
     isRunning = true;
     startButton.classList.add("active");
+    startButton.querySelector(".btn-text").textContent = "Stop Session";
     startButton.title = "Stop";
     muteButton.disabled = false;
     cameraButton.disabled = false;
+    document.getElementById("statusText").textContent = "Live";
 
     console.log("Microphone audio processing started")
 }
@@ -225,25 +227,28 @@ async function stopAgent() {
     socket = null
 
     startButton.classList.remove("active")
+    startButton.querySelector(".btn-text").textContent = "Start Session";
     startButton.title = "Start"
     muteButton.disabled = true
     muteButton.classList.remove("active")
     muteButton.title = "Mute"
     await stopCamera()
     cameraButton.disabled = true
+    document.getElementById("statusText").textContent = "Idle";
 
     console.log("microphone Stopped.");
 }
 
 
 async function startCamera() {
-    cameraStream = await navigator.mediaDevices.getUserMedia({
-        video: {
-            width: {ideal: 768},
-            height: {ideal: 768},
-            facingMode: "environment"
-        }
+    const stream = await navigator.mediaDevices.getUserMedia({
+        video: { width: { ideal: 768 }, height: { ideal: 768 }, facingMode: "environment" }
     });
+    if (!isRunning) {
+        stream.getTracks().forEach(track => track.stop());
+        return;
+    }
+    cameraStream = stream;
     cameraPreview.srcObject = cameraStream;
     cameraPreview.style.display = "block";
     isCameraOn = true;

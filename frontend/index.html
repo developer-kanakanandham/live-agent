@@ -2,74 +2,52 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>Live Voice Agent</title>
-    <link rel="icon" type="image/svg+xml" href="/frontend/gemini-svg.svg">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Agent</title>
+    <link rel="icon" type="image/svg+xml" href="gemini-svg.svg">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-
-<div class="container">
-    <div id="stars"></div>
-    <div id="stars2"></div>
-    <div id="stars3"></div>
-    <div></div>
-
-    <div class="loader-wrapper">
-        <span class="loader-letter">G</span>
-        <span class="loader-letter">e</span>
-        <span class="loader-letter">n</span>
-        <span class="loader-letter">e</span>
-        <span class="loader-letter">r</span>
-        <span class="loader-letter">a</span>
-        <span class="loader-letter">t</span>
-        <span class="loader-letter">i</span>
-        <span class="loader-letter">n</span>
-        <span class="loader-letter">g</span>
-
-        <div class="loader"></div>
+    <!-- Full-screen animated starfield background -->
+    <div class="starfield-bg" aria-hidden="true">
+        <div id="stars"></div>
+        <div id="stars2"></div>
+        <div id="stars3"></div>
     </div>
 
+    <!-- Transparent foreground UI -->
+    <div class="app-layout">
+        <aside class="sidebar">
+            <div class="sidebar-header">
+                <div class="logo-title">Live Agent</div>
+            </div>
 
-    <h1>Voice Agent</h1>
+            <div class="controls-container">
+                <button id="startButton" class="glass-btn" title="Start Session">
+                    <span class="btn-text">Start Session</span>
+                </button>
 
-    <div class="controls">
-        <button id="startButton" title="Start">
-            <svg viewBox="0 0 24 24" width="25" height="25"
-                 fill="none" stroke="currentColor"
-                 stroke-width="2" stroke-linecap="round"
-                 stroke-linejoin="round">
-                <rect x="9" y="2" width="6" height="12" rx="3"/>
-                <path d="M5 10v2a7 7 0 0 0 14 0v-2"/>
-                <path d="M12 19v3"/>
-                <path d="M8 22h8"/>
-            </svg>
-        </button>
+                <button id="muteButton" class="glass-btn" title="Mute" disabled>
+                    <span class="btn-text">Mute</span>
+                </button>
 
-        <button id="muteButton" title="Mute" disabled>
-            <svg viewBox="0 0 24 24" width="25" height="25"
-                 fill="none" stroke="currentColor"
-                 stroke-width="2" stroke-linecap="round"
-                 stroke-linejoin="round">
-                <rect x="9" y="2" width="6" height="12" rx="3"/>
-                <path d="M5 10v2a7 7 0 0 0 14 0v-2"/>
-                <path d="M12 19v3"/>
-                <path d="M8 22h8"/>
-            </svg>
-            <span class="mute-slash"></span>
-        </button>
+                <button id="cameraButton" class="glass-btn" title="Toggle Camera" disabled>
+                    <span class="btn-text">Camera</span>
+                </button>
+            </div>
+
+            <div class="sidebar-footer">
+                <span id="statusDot" class="status-dot"></span>
+                <span id="statusText" class="status-text">Idle</span>
+            </div>
+        </aside>
+
+        <main class="workspace">
+            <video id="cameraPreview" autoplay playsinline muted style="display: none;"></video>
+            <canvas id="frameCanvas" style="display: none;"></canvas>
+        </main>
     </div>
 
-    <div class="video-controls">
-
-        <button id="cameraButton" title="Toggle Camera" disabled>Camera</button>
-        <video id="cameraPreview" autoplay playsinline muted style="display: none; width: 260px; border-radius: 12px; margin-top: 12px;"></video>
-        <canvas id="frameCanvas" style="display: none;"></canvas>
-
-    </div>
-
-</div>
-
-
-<script src="script.js"></script>
+    <script src="script.js"></script>
 </body>
 </html>
