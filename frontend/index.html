@@ -3,26 +3,56 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Live Agent</title>
+    <title>LiveAgent</title>
     <link rel="icon" type="image/svg+xml" href="gemini-svg.svg">
     <link rel="stylesheet" href="style.css">
 </head>
 <body>
-    <!-- Full-screen animated starfield background -->
-    <div class="starfield-bg" aria-hidden="true">
-        <div id="stars"></div>
-        <div id="stars2"></div>
-        <div id="stars3"></div>
-    </div>
+<!-- Full-screen animated starfield background -->
+<div class="starfield-bg" aria-hidden="true">
+    <div id="stars"></div>
+    <div id="stars2"></div>
+    <div id="stars3"></div>
+</div>
 
-    <!-- Transparent foreground UI -->
-    <div class="app-layout">
-        <aside class="sidebar">
-            <div class="sidebar-header">
-                <div class="logo-title">Live Agent</div>
+<!-- Transparent Foreground Layout -->
+<div class="app-layout">
+    <!-- Top Title Row -->
+    <!-- Top Title Row -->
+    <header class="top-bar">
+        <h1 class="brand-title">LiveAgent</h1>
+
+        <div class="header-actions">
+            <select id="languageSelect" class="glass-select" title="Select AI Language">
+                <option value="English">English</option>
+                <option value="Telugu">Telugu (తెలుగు)</option>
+                <option value="Hindi">Hindi (हिन्दी)</option>
+                <option value="Tamil">Tamil (தமிழ்)</option>
+                <option value="Kannada">Kannada (ಕನ್ನಡ)</option>
+                <option value="Malayalam">Malayalam (മലയാളം)</option>
+                <option value="Spanish">Spanish (Español)</option>
+                <option value="French">French (Français)</option>
+                <option value="German">German (Deutsch)</option>
+                <option value="Japanese">Japanese (日本語)</option>
+            </select>
+
+            <div class="status-badge">
+                <span id="statusDot" class="status-dot"></span>
+                <span id="statusText" class="status-text">Idle</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Two Equal Halves -->
+    <main class="split-container">
+        <!-- Left Half: Camera Preview on Top, Side-by-Side Buttons Below -->
+        <section class="left-half">
+            <div class="preview-area">
+                <video id="cameraPreview" autoplay playsinline muted style="display: none;"></video>
+                <canvas id="frameCanvas" style="display: none;"></canvas>
             </div>
 
-            <div class="controls-container">
+            <div class="controls-row">
                 <button id="startButton" class="glass-btn" title="Start Session">
                     <span class="btn-text">Start Session</span>
                 </button>
@@ -35,19 +65,54 @@
                     <span class="btn-text">Camera</span>
                 </button>
             </div>
+        </section>
 
-            <div class="sidebar-footer">
-                <span id="statusDot" class="status-dot"></span>
-                <span id="statusText" class="status-text">Idle</span>
+        <!-- Right Half: Transparent WhatsApp-Style Chat Stream -->
+        <!-- Right Half: Transparent WhatsApp-Style Chat Stream -->
+        <section class="right-half">
+            <div class="chat-header">
+                <span class="chat-side-label">Live transcription & Chat</span>
+
+                <button id="clearChatButton" class="icon-btn-sm" title="Clear Transcript">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="3 6 5 6 21 6"></polyline>
+                        <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+                    </svg>
+                </button>
             </div>
-        </aside>
 
-        <main class="workspace">
-            <video id="cameraPreview" autoplay playsinline muted style="display: none;"></video>
-            <canvas id="frameCanvas" style="display: none;"></canvas>
-        </main>
-    </div>
+            <div id="chatStream" class="chat-stream"></div>
+                <!-- Example message structure your script.js will append:
+                <div class="message ai-message">
+                    <span class="sender-tag">AI</span>
+                    <div class="bubble">Hello! How can I help you?</div>
+                </div>
 
-    <script src="script.js"></script>
+                <div class="message user-message">
+                    <span class="sender-tag">User</span>
+                    <div class="bubble">What am I holding right now?</div>
+                </div>
+                -->
+
+            <form id="chatForm" class="chat-input-bar" autocomplete="off">
+                <input
+                        type="text"
+                        id="chatInput"
+                        class="glass-input"
+                        placeholder="Start session to type a message..."
+                        disabled
+                />
+                <button type="submit" id="sendTextButton" class="glass-send-btn" title="Send" disabled>
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="22" y1="2" x2="11" y2="13"></line>
+                        <polygon points="22 2 15 22 11 13 2 9 22 2"></polygon>
+                    </svg>
+                </button>
+            </form>
+        </section>
+    </main>
+</div>
+
+<script src="script.js"></script>
 </body>
 </html>

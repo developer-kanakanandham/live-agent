@@ -1,14 +1,14 @@
+let socket;
 let micStream;
 let audioContext;
 let microphoneSource;
 let audioProcessor;
+
 let audioBuffer = [];
 
 const TARGET_SAMPLES = 1600;
 
 let nextPlayTime = 0;
-
-let socket;
 
 let activeSource = []
 
@@ -17,12 +17,19 @@ const muteButton = document.getElementById("muteButton")
 const cameraButton = document.getElementById("cameraButton")
 const cameraPreview = document.getElementById("cameraPreview")
 const frameCanvas = document.getElementById("frameCanvas")
+const chatStream = document.getElementById("chatStream")
+const clearChatButton = document.getElementById("clearChatButton")
+const languageSelect = document.getElementById("languageSelect")
+const chatForm = document.getElementById("chatForm")
+const chatInput = document.getElementById("chatInput")
+const sendTextButton = document.getElementById("sendTextButton")
 
 let isRunning = false;
 let isMuted = false;
 let cameraStream = null
 let videoInterval = null
 let isCameraOn = false
+let currentBubble = null
 
 function playPCM(arrayBuffer, sampleRate) {
 
@@ -69,8 +76,8 @@ function playPCM(arrayBuffer, sampleRate) {
 
 
 async function startAgent() {
-
-    socket = new WebSocket("ws://127.0.0.1:8000/ws")
+    const selectedLang = languageSelect.value || "English"
+    socket = new WebSocket(`ws://127.0.0.1:8000/ws?lang=${encodeURIComponent(selectedLang)}`)
     socket.binaryType = "arraybuffer";
     await new Promise(function (resolve, reject) {
         const timeout = setTimeout(() => {
@@ -91,6 +98,7 @@ async function startAgent() {
 
     socket.onmessage = async function (event) {
         if (typeof event.data === "string") {
+
             if (event.data === "INTERRUPTED") {
                 console.log("Stopping previous message");
                 activeSource.forEach(function (source) {
@@ -102,6 +110,7 @@ async function startAgent() {
                 if (audioContext) {
                     nextPlayTime = audioContext.currentTime;
                 }
+                currentBubble = null
                 return;
             }
 
@@ -110,6 +119,18 @@ async function startAgent() {
                 await stopAgent();
                 return;
             }
+
+            const msg = JSON.parse(event.data)
+
+            if (msg.type === "turn_complete") {
+                currentBubble = null
+                return
+            }
+
+            if (msg.type === "transcript" && msg.text) {
+                updateChatTranscript(msg.sender, msg.text)
+            }
+            return;
         }
 
         // Otherwise, this is Gemini audio data
@@ -199,6 +220,10 @@ async function startAgent() {
     startButton.title = "Stop";
     muteButton.disabled = false;
     cameraButton.disabled = false;
+    languageSelect.disabled = true;
+    chatInput.disabled = false;
+    chatInput.placeholder = "Type a message...";
+    sendTextButton.disabled = false;
     document.getElementById("statusText").textContent = "Live";
 
     console.log("Microphone audio processing started")
@@ -206,6 +231,7 @@ async function startAgent() {
 
 
 async function stopAgent() {
+    const wasRunning = isRunning
     isRunning = false
     isMuted = false
     if (micStream) {
@@ -225,15 +251,29 @@ async function stopAgent() {
     nextPlayTime = 0
     activeSource = []
     socket = null
+    currentBubble = null
 
-    startButton.classList.remove("active")
+    if (wasRunning && chatStream.children.length > 0) {
+        const divider = document.createElement("div")
+        divider.className = "session-divider"
+        divider.textContent = "Session ended"
+        chatStream.appendChild(divider)
+        chatStream.scrollTop = chatStream.scrollHeight
+    }
+
+    startButton.classList.remove("active");
     startButton.querySelector(".btn-text").textContent = "Start Session";
-    startButton.title = "Start"
-    muteButton.disabled = true
-    muteButton.classList.remove("active")
-    muteButton.title = "Mute"
-    await stopCamera()
-    cameraButton.disabled = true
+    startButton.title = "Start";
+    muteButton.disabled = true;
+    muteButton.classList.remove("active");
+    muteButton.title = "Mute";
+    await stopCamera();
+    cameraButton.disabled = true;
+    languageSelect.disabled = false;
+    chatInput.value = "";
+    chatInput.disabled = true;
+    chatInput.placeholder = "Start session to type a message...";
+    sendTextButton.disabled = true;
     document.getElementById("statusText").textContent = "Idle";
 
     console.log("microphone Stopped.");
@@ -294,20 +334,35 @@ async function stopCamera() {
     cameraButton.classList.remove("active")
 }
 
-cameraButton.addEventListener("click", async () => {
-    if (!isRunning) return;
-    if (!isCameraOn) {
-        try {
-            await startCamera()
-        }
-        catch (error) {
-            alert("Could not access camera: " + error.message)
-        }
+
+function updateChatTranscript(sender, text) {
+    if (!currentBubble || currentBubble.dataset.sender !== sender) {
+        const isUser = sender === "User"
+        const msgDiv = document.createElement("div")
+        msgDiv.className = `message ${isUser ? "user-message" : "ai-message"}`
+
+        const tag = document.createElement("span")
+        tag.className = "sender-tag"
+        tag.textContent = isUser ? "You" : "AI"
+
+        const bubble = document.createElement("div")
+        bubble.className = "bubble"
+        bubble.dataset.sender = sender
+
+        msgDiv.appendChild(tag)
+        msgDiv.appendChild(bubble)
+        chatStream.appendChild(msgDiv)
+
+        currentBubble = bubble
+    }
+    if (text.startsWith(currentBubble.textContent)) {
+        currentBubble.textContent = text
     }
     else {
-        await stopCamera()
+        currentBubble.textContent += text
     }
-})
+    chatStream.scrollTop = chatStream.scrollHeight
+}
 
 
 startButton.addEventListener("click", async function () {
@@ -349,6 +404,42 @@ muteButton.addEventListener("click", function () {
         muteButton.classList.remove("active")
         muteButton.title = "Mute"
     }
+})
+
+cameraButton.addEventListener("click", async () => {
+    if (!isRunning) return;
+    if (!isCameraOn) {
+        try {
+            await startCamera()
+        }
+        catch (error) {
+            alert("Could not access camera: " + error.message)
+        }
+    }
+    else {
+        await stopCamera()
+    }
+})
+
+clearChatButton.addEventListener("click", () => {
+    chatStream.innerHTML = "";
+    currentBubble = null;
+})
+
+chatForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const text = chatInput.value.trim()
+    if (!text || !isRunning || !socket || socket.readyState !== WebSocket.OPEN) {
+        return;
+    }
+
+    // Close any open bubble so the typed message starts its own clean bubble
+    currentBubble = null
+    updateChatTranscript("User", text);
+    currentBubble = null
+
+    socket.send(JSON.stringify({type: "text", text}))
+    chatInput.value = ""
 })
 
 window.addEventListener("beforeunload", () => {

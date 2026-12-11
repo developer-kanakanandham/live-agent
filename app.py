@@ -16,7 +16,7 @@ from whatsapp_tool import wa_client, send_whatsapp, get_last_message, incoming_q
     resolve_contact, react_to_last_message, get_latest_event_from, set_typing_status, delete_last_sent_message
 from image_tool import generate_and_save_image
 
-from gemini_live import MODEL, LIVE_CONFIG, client
+from gemini_live import MODEL, LIVE_CONFIG, client, build_live_config
 
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
@@ -46,7 +46,7 @@ def home():
 
 
 @app.websocket("/ws")
-async def websocket_endpoint(websocket: WebSocket):
+async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
     await websocket.accept()
     gemini_idle = asyncio.Event()
     gemini_idle.set()
@@ -59,11 +59,20 @@ async def websocket_endpoint(websocket: WebSocket):
     whatsapp_tool.is_listening = True
 
     try:
+        session_config = build_live_config(lang)
         async with client.aio.live.connect(
                 model=MODEL,
-                config=LIVE_CONFIG
+                config=session_config
         ) as session:
-            print("Gemini Live session successfully.")
+            print(f"Gemini Live session started in {lang}.")
+            gemini_idle.clear()
+            await session.send_client_content(
+                turns=types.Content(
+                    role="user",
+                    parts=[types.Part(text=f"Greet the user briefly in {lang} and ask how can you help.")]
+                ),
+                turn_complete=True
+            )
 
             # fc ids stores here for checking. If the function returned the same fc id twice, then the function_call will not run.
             processed_call_ids = set()
@@ -76,6 +85,23 @@ async def websocket_endpoint(websocket: WebSocket):
                     while True:
                         async for response in session.receive():
                             content = response.server_content
+                            if content is not None:
+                                if content.input_transcription and content.input_transcription.text:
+                                        await websocket.send_json({
+                                            "type": "transcript",
+                                            "sender": "User",
+                                            "text": content.input_transcription.text
+                                        })
+                                if content.output_transcription and content.output_transcription.text:
+                                        await websocket.send_json({
+                                            "type": "transcript",
+                                            "sender": "AI",
+                                            "text": content.output_transcription.text
+                                        })
+                                if content.turn_complete:
+                                    gemini_idle.set()
+                                    await websocket.send_json({"type": "turn_complete"})
+
                             if content and content.interrupted:
                                 await websocket.send_text("INTERRUPTED")
                             if content and content.model_turn:
@@ -216,6 +242,7 @@ async def websocket_endpoint(websocket: WebSocket):
                                         function_responses=function_responses
                                     )
                                     print("Tool response sent back to Gemini!")
+
                 except asyncio.CancelledError:
                     pass
                 except Exception as e:
@@ -282,6 +309,18 @@ async def websocket_endpoint(websocket: WebSocket):
                                     mime_type="image/jpeg"
                                 )
                             )
+                        elif payload.get("type") == "text" and payload.get("text"):
+                            user_text = payload["text"].strip()
+                            if user_text:
+                                await gemini_idle.wait()
+                                gemini_idle.clear()
+                                await session.send_client_content(
+                                    turns=types.Content(
+                                        role="user",
+                                        parts=[types.Part(text=user_text)]
+                                    ),
+                                    turn_complete=True
+                                )
             except (WebSocketDisconnect, ConnectionClosed):
                 print("Audio stream closed.")
             # It executes when the exception raises.

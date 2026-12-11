@@ -157,6 +157,7 @@ def on_message(client: NewClient, event: MessageEv):
     if not text:
         return
 
+
     source = event.Info.MessageSource
     sender_id = source.Sender.User
     sender_alt = getattr(source, "SenderAlt", None)
@@ -197,11 +198,6 @@ def on_message(client: NewClient, event: MessageEv):
             main_loop.call_soon_threadsafe(
                 incoming_queue.put_nowait, msg_data
             )
-
-    if main_loop and main_loop.is_running():
-        main_loop.call_soon_threadsafe(
-            incoming_queue.put_nowait, msg_data
-        )
 
 
 

@@ -1,4 +1,5 @@
 import os
+import copy
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
@@ -20,6 +21,7 @@ LIVE_CONFIG = {
                 }
             }
         },
+    "input_audio_transcription": {},
     "output_audio_transcription": {},
     "context_window_compression": {
         "sliding_window": {}
@@ -147,4 +149,12 @@ LIVE_CONFIG = {
 }
 
 
-
+def build_live_config(language: str = "English") -> dict:
+    config = copy.deepcopy(LIVE_CONFIG)
+    lang_rule = (
+        f"\n\nLANGUAGE REQUIREMENT: Speak and respond exclusively in {language} "
+        f"from the very beginning of this session, including greetings, confirmations, "
+        f"and WhatsApp message announcements, unless the user explicitly asks to switch languages."
+    )
+    config["system_instruction"]["parts"][0]["text"] += lang_rule
+    return config
