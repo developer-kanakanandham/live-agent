@@ -82,26 +82,26 @@
             </div>
 
             <div id="chatStream" class="chat-stream"></div>
-                <!-- Example message structure your script.js will append:
-                <div class="message ai-message">
-                    <span class="sender-tag">AI</span>
-                    <div class="bubble">Hello! How can I help you?</div>
-                </div>
+            <!-- Example message structure your script.js will append:
+            <div class="message ai-message">
+                <span class="sender-tag">AI</span>
+                <div class="bubble">Hello! How can I help you?</div>
+            </div>
 
-                <div class="message user-message">
-                    <span class="sender-tag">User</span>
-                    <div class="bubble">What am I holding right now?</div>
-                </div>
-                -->
+            <div class="message user-message">
+                <span class="sender-tag">User</span>
+                <div class="bubble">What am I holding right now?</div>
+            </div>
+            -->
 
             <form id="chatForm" class="chat-input-bar" autocomplete="off">
-                <input
-                        type="text"
+                <textarea
                         id="chatInput"
                         class="glass-input"
+                        rows="1"
                         placeholder="Start session to type a message..."
                         disabled
-                />
+                ></textarea>
                 <button type="submit" id="sendTextButton" class="glass-send-btn" title="Send" disabled>
                     <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2">
                         <line x1="22" y1="2" x2="11" y2="13"></line>

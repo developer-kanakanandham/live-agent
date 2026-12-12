@@ -74,6 +74,19 @@ function playPCM(arrayBuffer, sampleRate) {
 
 }
 
+function stopAudioPlayback() {
+    activeSource.forEach(function (source) {
+        try {
+            source.stop()
+        }
+        catch (error) {}
+    })
+    activeSource = []
+    if (audioContext) {
+        nextPlayTime = audioContext.currentTime
+    }
+}
+
 
 async function startAgent() {
     const selectedLang = languageSelect.value || "English"
@@ -101,15 +114,7 @@ async function startAgent() {
 
             if (event.data === "INTERRUPTED") {
                 console.log("Stopping previous message");
-                activeSource.forEach(function (source) {
-                    try {
-                        source.stop();
-                    } catch (error) {}
-                });
-                activeSource = [];
-                if (audioContext) {
-                    nextPlayTime = audioContext.currentTime;
-                }
+                stopAudioPlayback()
                 currentBubble = null
                 return;
             }
@@ -125,6 +130,11 @@ async function startAgent() {
             if (msg.type === "turn_complete") {
                 currentBubble = null
                 return
+            }
+
+            if (msg.type === "whatsapp_event") {
+                appendWhatsAppCard(msg);
+                return;
             }
 
             if (msg.type === "transcript" && msg.text) {
@@ -271,6 +281,7 @@ async function stopAgent() {
     cameraButton.disabled = true;
     languageSelect.disabled = false;
     chatInput.value = "";
+    chatInput.style.height = "auto"
     chatInput.disabled = true;
     chatInput.placeholder = "Start session to type a message...";
     sendTextButton.disabled = true;
@@ -365,6 +376,55 @@ function updateChatTranscript(sender, text) {
 }
 
 
+function appendWhatsAppCard(msg) {
+
+    // Close any active voice bubble so speech before and after stays separate
+    currentBubble = null
+
+    const card = document.createElement("div")
+    card.className = `wa-card wa-${msg.action}`;
+
+    const header = document.createElement("div")
+    header.className = `wa-card-header`
+
+    if (msg.action === "incoming") {
+        header.textContent = `WhatsApp • Incoming from ${msg.sender}`
+    }
+    else if (msg.action === "prepared") {
+        const label = msg.quoted ? "Draft Quoted Reply for" : "Draft Message for";
+        header.textContent = `WhatsApp • ${label} ${msg.recipient} (Awaiting Confirmation)`;
+    }
+    else if (msg.action === "sent") {
+        const label = msg.quoted ? "Quoted Reply sent to" : "Sent to";
+        header.textContent = `WhatsApp • ${label} ${msg.recipient}`
+    }
+    else if (msg.action === "deleted") {
+        header.textContent = `WhatsApp • Deleted for ${msg.recipient || "recipient"}`
+    }
+    else if (msg.action === "reacted") {
+        header.textContent = msg.emoji
+            ? `WhatsApp • Reacted ${msg.emoji} to ${msg.sender || "message"}`
+            : `WhatsApp • Removed reaction from ${msg.sender || "message"}`;
+    }
+    else if (msg.action === "last_received") {
+        header.textContent = `WhatsApp • Last Received from ${msg.sender}`;
+    }
+    else if (msg.action === "error") {
+        header.textContent = "WhatsApp • Action Failed";
+    }
+
+    const body = document.createElement("div")
+    body.className = "wa-card-text"
+    body.textContent = msg.text || ""
+
+    card.appendChild(header)
+    card.appendChild(body)
+    chatStream.appendChild(card)
+    chatStream.scrollTop = chatStream.scrollHeight
+}
+
+
+
 startButton.addEventListener("click", async function () {
 
     // Prevents double clicks while connecting
@@ -433,6 +493,9 @@ chatForm.addEventListener("submit", (e) => {
         return;
     }
 
+    // Cut off any currently playing AI audio immediately
+    stopAudioPlayback()
+
     // Close any open bubble so the typed message starts its own clean bubble
     currentBubble = null
     updateChatTranscript("User", text);
@@ -440,6 +503,19 @@ chatForm.addEventListener("submit", (e) => {
 
     socket.send(JSON.stringify({type: "text", text}))
     chatInput.value = ""
+    chatInput.style.height = "auto"
+})
+
+chatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault()
+        chatForm.requestSubmit()
+    }
+})
+
+chatInput.addEventListener("input", () => {
+    chatInput.style.height = "auto"
+    chatInput.style.height = `${Math.min(chatInput.scrollHeight, 120)}px`
 })
 
 window.addEventListener("beforeunload", () => {

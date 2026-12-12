@@ -1,22 +1,23 @@
+import asyncio
 import base64
 import json
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
-from fastapi.staticfiles import StaticFiles
-from fastapi.responses import RedirectResponse
-from websockets.exceptions import ConnectionClosed
-import asyncio
 import os
-from dotenv import load_dotenv
-from typing import Any
 import threading
 from contextlib import asynccontextmanager
-from google.genai import types
-import whatsapp_tool
-from whatsapp_tool import wa_client, send_whatsapp, get_last_message, incoming_queue, get_unread_messages, \
-    resolve_contact, react_to_last_message, get_latest_event_from, set_typing_status, delete_last_sent_message
-from image_tool import generate_and_save_image
+from typing import Any
 
-from gemini_live import MODEL, LIVE_CONFIG, client, build_live_config
+from dotenv import load_dotenv
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi.responses import RedirectResponse
+from fastapi.staticfiles import StaticFiles
+from google.genai import types
+from websockets.exceptions import ConnectionClosed
+
+import whatsapp_tool
+from gemini_live import MODEL, client, build_live_config
+from image_tool import generate_and_save_image
+from whatsapp_tool import wa_client, send_whatsapp, get_last_received_message, incoming_queue, get_unread_messages, \
+    resolve_contact, react_to_last_message, get_latest_event_from, set_typing_status, delete_last_sent_message
 
 load_dotenv()
 api_key = os.getenv("GEMINI_API_KEY")
@@ -50,6 +51,7 @@ async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
     await websocket.accept()
     gemini_idle = asyncio.Event()
     gemini_idle.set()
+    session_send_lock = asyncio.Lock()
     pending_msg: dict[str, Any] | None = None
 
     # Clear any old messages that arrived before you clicked Start
@@ -66,17 +68,19 @@ async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
         ) as session:
             print(f"Gemini Live session started in {lang}.")
             gemini_idle.clear()
-            await session.send_client_content(
-                turns=types.Content(
-                    role="user",
-                    parts=[types.Part(text=f"Greet the user briefly in {lang} and ask how can you help.")]
-                ),
-                turn_complete=True
-            )
+            async with session_send_lock:
+                await session.send_client_content(
+                    turns=types.Content(
+                        role="user",
+                        parts=[types.Part(text=f"Greet the user briefly in {lang} and ask how can you help.")]
+                    ),
+                    turn_complete=True
+                )
 
             # fc ids stores here for checking. If the function returned the same fc id twice, then the function_call will not run.
             processed_call_ids = set()
             last_sent: dict[str, Any] = {"key": None, "time": 0.0}
+            last_card: dict[str, Any] = {"key": None, "time": 0.0}
 
             async def receive_gemini_audio():
                 print("Gemini audio receiver started!")
@@ -152,6 +156,13 @@ async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
                                             await set_typing_status(sender_phone, is_typing=True)
                                             reply_type = "quoted_reply" if target_event is not None else "message"
                                             print(f"Prepared {reply_type} to {sender_name}, Message: {message}")
+                                            await websocket.send_json({
+                                                "type": "whatsapp_event",
+                                                "action": "prepared",
+                                                "recipient": sender_name,
+                                                "text": message,
+                                                "quoted": target_event is not None
+                                            })
                                             result = {
                                                 "status": "awaiting_confirmation",
                                                 "recipient": sender_name,
@@ -206,23 +217,83 @@ async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
                                                         ),
                                                         timeout=10.0
                                                     )
+                                                    if result.startswith(("WhatsApp message sent to", "Quoted reply sent to")):
+                                                        await websocket.send_json({
+                                                            "type": "whatsapp_event",
+                                                            "action": "sent",
+                                                            "recipient": msg_recipient,
+                                                            "text": msg_content,
+                                                            "quoted": quoted_event is not None
+                                                        })
+                                                    else:
+                                                        await websocket.send_json({
+                                                            "type": "whatsapp_event",
+                                                            "action": "error",
+                                                            "text": result
+                                                        })
                                                 except asyncio.TimeoutError:
                                                     result = "WhatsApp timed out while sending the message."
                                                 finally:
                                                     await set_typing_status(phone=msg_phone, is_typing=False)
 
-                                    elif fc.name == "get_last_message":
-                                        result = get_last_message()
+                                    elif fc.name == "get_last_received_message":
+                                        result = get_last_received_message()
+                                        msg_sender = whatsapp_tool.last_received.get("sender")
+                                        msg_text = whatsapp_tool.last_received.get("text")
+                                        if msg_text:
+                                            now = asyncio.get_running_loop().time()
+                                            card_key = ("last_received", msg_sender, msg_text)
+                                            if card_key != last_card["key"] or (now - last_card["time"]) >= 3.0:
+                                                last_card["key"] = card_key
+                                                last_card["time"] = now
+                                                await websocket.send_json({
+                                                    "type": "whatsapp_event",
+                                                    "action": "last_received",
+                                                    "sender": msg_sender,
+                                                    "text": msg_text
+                                                })
+
 
                                     elif fc.name == "get_unread_messages":
                                         result = get_unread_messages()
 
                                     elif fc.name == "react_to_last_message":
                                         emoji = fc.args.get("emoji", "👍")
+                                        target_sender = whatsapp_tool.last_received.get("sender")
+                                        target_text = whatsapp_tool.last_received.get("text")
                                         result = await react_to_last_message(emoji=emoji)
+                                        if result.startswith("Reacted with"):
+                                            await websocket.send_json({
+                                                "type": "whatsapp_event",
+                                                "action": "reacted",
+                                                "emoji": emoji,
+                                                "sender": target_sender,
+                                                "text": target_text
+                                            })
+                                        else:
+                                            await websocket.send_json({
+                                                "type": "whatsapp_event",
+                                                "action": "error",
+                                                "text": result
+                                            })
 
                                     elif fc.name == "delete_last_sent_message":
+                                        deleted_recipient = whatsapp_tool.last_sent_msg.get("recipient")
+                                        deleted_text = whatsapp_tool.last_sent_msg.get("text")
                                         result = await delete_last_sent_message()
+                                        if result.startswith("Deleted the sent message"):
+                                            await websocket.send_json({
+                                                "type": "whatsapp_event",
+                                                "action": "deleted",
+                                                "recipient": deleted_recipient,
+                                                "text": deleted_text
+                                            })
+                                        else:
+                                            await websocket.send_json({
+                                                "type": "whatsapp_event",
+                                                "action": "error",
+                                                "text": result
+                                            })
 
                                     elif fc.name == "generate_and_save_image":
                                         prompt = fc.args.get("prompt", "")
@@ -238,10 +309,11 @@ async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
                                             )
                                         )
                                 if function_responses:
-                                    await session.send_tool_response(
-                                        function_responses=function_responses
-                                    )
-                                    print("Tool response sent back to Gemini!")
+                                    async with session_send_lock:
+                                        await session.send_tool_response(
+                                            function_responses=function_responses
+                                        )
+                                        print("Tool response sent back to Gemini!")
 
                 except asyncio.CancelledError:
                     pass
@@ -258,6 +330,12 @@ async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
                 try:
                     while True:
                         msg = await incoming_queue.get()
+                        await websocket.send_json({
+                            "type": "whatsapp_event",
+                            "action": "incoming",
+                            "sender": msg["sender"],
+                            "text": msg["text"]
+                        })
                         await gemini_idle.wait()
                         msg["announced"] = True
                         gemini_idle.clear()
@@ -267,13 +345,14 @@ async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
                         )
                         # Even though you didn't speak into the microphone, this injects a text message directly into your active Gemini Live conversation.
                         # Setting turn_complete=True tells Gemini: "The input is finished—respond out loud right now!"
-                        await session.send_client_content(
-                            turns=types.Content(
-                                role="user",
-                                parts=[types.Part(text=prompt)]
-                            ),
-                            turn_complete=True
-                        )
+                        async with session_send_lock:
+                            await session.send_client_content(
+                                turns=types.Content(
+                                    role="user",
+                                    parts=[types.Part(text=prompt)]
+                                ),
+                                turn_complete=True
+                            )
                         print(f"Message received from {msg['sender']}: {msg['text']}")
                 except asyncio.CancelledError:
                     pass
@@ -293,34 +372,30 @@ async def websocket_endpoint(websocket: WebSocket, lang:str = "English"):
                         break
 
                     if "bytes" in message and message["bytes"] is not None:
-                        await session.send_realtime_input(
-                            audio=types.Blob(
-                                data=message["bytes"],
-                                mime_type="audio/pcm;rate=16000"
+                        async with session_send_lock:
+                            await session.send_realtime_input(
+                                audio=types.Blob(
+                                    data=message["bytes"],
+                                    mime_type="audio/pcm;rate=16000"
+                                )
                             )
-                        )
                     elif "text" in message and message["text"] is not None:
                         payload =json.loads(message["text"])
                         if payload.get("type") == "video" and payload.get("data"):
                             jpeg_bytes = base64.b64decode(payload["data"])
-                            await session.send_realtime_input(
-                                video=types.Blob(
-                                    data=jpeg_bytes,
-                                    mime_type="image/jpeg"
+                            async with session_send_lock:
+                                await session.send_realtime_input(
+                                    video=types.Blob(
+                                        data=jpeg_bytes,
+                                        mime_type="image/jpeg"
+                                    )
                                 )
-                            )
                         elif payload.get("type") == "text" and payload.get("text"):
                             user_text = payload["text"].strip()
                             if user_text:
-                                await gemini_idle.wait()
                                 gemini_idle.clear()
-                                await session.send_client_content(
-                                    turns=types.Content(
-                                        role="user",
-                                        parts=[types.Part(text=user_text)]
-                                    ),
-                                    turn_complete=True
-                                )
+                                async with session_send_lock:
+                                    await session.send_realtime_input(text=user_text)
             except (WebSocketDisconnect, ConnectionClosed):
                 print("Audio stream closed.")
             # It executes when the exception raises.

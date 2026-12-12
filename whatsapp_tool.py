@@ -181,20 +181,22 @@ def on_message(client: NewClient, event: MessageEv):
     }
 
 
-    last_received["sender"] = name
-    last_received["text"] = text
-    last_received["id"] = event.Info.ID
-    last_received["chat"] = event.Info.MessageSource.Chat
-    last_received["sender_jid"] = event.Info.MessageSource.Sender
-    last_received["event"] = event
 
-    print(f"New WhatsApp Message from {name}: {text}")
-
-    unread_messages.append(msg_data)
 
     msg_time = event.Info.Timestamp / 1000 if event.Info.Timestamp > 1e11 else event.Info.Timestamp
-    if is_listening and msg_time >= SERVER_START_TIME:
-        if main_loop and main_loop.is_running():
+    if msg_time >= SERVER_START_TIME:
+        last_received["sender"] = name
+        last_received["text"] = text
+        last_received["id"] = event.Info.ID
+        last_received["chat"] = event.Info.MessageSource.Chat
+        last_received["sender_jid"] = event.Info.MessageSource.Sender
+        last_received["event"] = event
+
+        print(f"New WhatsApp Message from {name}: {text}")
+
+        unread_messages.append(msg_data)
+
+        if is_listening and main_loop and main_loop.is_running():
             main_loop.call_soon_threadsafe(
                 incoming_queue.put_nowait, msg_data
             )
@@ -215,6 +217,7 @@ def get_unread_messages() -> str:
 
 
 async def react_to_last_message(emoji: str) -> str:
+
     if not wa_connected:
         return "WhatsApp is still connecting. Please try again in a few seconds."
 
@@ -236,7 +239,7 @@ async def react_to_last_message(emoji: str) -> str:
 
 
 
-def get_last_message() -> str:
+def get_last_received_message() -> str:
     if not last_received["text"]:
         return "You have not received any new WhatsApp messages since the server started"
     return f"The last message was from {last_received['sender']}: '{last_received['text']}'"

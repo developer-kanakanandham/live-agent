@@ -36,7 +36,7 @@ LIVE_CONFIG = {
                     "Read back the exact resolved contact name and message returned by the tool, and ask the user to confirm before sending. "
                     "Only after the user clearly confirms (e.g., 'yes', 'send it'), call `confirm_sending_message` with `confirmed=True`. If they decline or cancel, call `confirm_sending_message` with `confirmed=False`. "
                     "When the user says 'reply', 'reply to that', or 'reply to [person]' after an incoming or unread WhatsApp message, infer the recipient from the most recent incoming or unread message in context and immediately call `prepare_sending_message` with that recipient and the user's reply text, then ask for confirmation. "
-                    "When the user asks about the last or latest received WhatsApp message, call `get_last_message`. "
+                    "When the user asks about the last or latest received WhatsApp message, ALWAYS call `get_last_received_message` fresh—never answer from earlier conversation history, because new messages arrive in real time. "
                     "When the user asks about unread or missed WhatsApp messages, call `get_unread_messages`. "
                     "If you receive a system notification about a newly arrived WhatsApp message, announce who sent it and what it says concisely."
                     "When the user asks to react to the last message with an emoji (e.g., 'react with a thumbs up', 'send a heart reaction'), call `react_to_last_message` directly with the matching Unicode emoji without asking for confirmation."
@@ -88,7 +88,7 @@ LIVE_CONFIG = {
                     }
                 },
                 {
-                    "name": "get_last_message",
+                    "name": "get_last_received_message",
                     "description": "Get the most recently received WhatsApp message.",
                     "parameters": {
                         "type": "OBJECT",
